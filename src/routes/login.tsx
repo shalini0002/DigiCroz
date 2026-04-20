@@ -3,13 +3,12 @@ import { useForm } from '@tanstack/react-form'
 import { z } from 'zod'
 import { useState } from 'react'
 import { Eye, EyeOff, LogIn } from 'lucide-react'
-import { formStyles, COUNTRIES } from '../components/formShared'
+import { formStyles } from '../components/formShared'
+import { AuthStorage } from '../utils/auth'
 
 const loginSchema = z.object({
   email: z.string().min(1, 'Email is required').email('Invalid email address'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
-  country: z.string().min(1, 'Please select a country'),
-  mobile: z.string().min(7, 'Mobile number too short').max(15, 'Mobile number too long').regex(/^\+?[0-9\s\-()]+$/, 'Invalid mobile number'),
 })
 
 type LoginValues = z.infer<typeof loginSchema>
@@ -27,12 +26,24 @@ function validateField(field: keyof LoginValues, value: string): string | undefi
 function LoginPage() {
   const [showPw, setShowPw] = useState(false)
   const [submitted, setSubmitted] = useState(false)
+  const [loginError, setLoginError] = useState<string | undefined>()
   const navigate = useNavigate()
 
   const form = useForm({
-    defaultValues: { email: '', password: '', country: '', mobile: '' } as LoginValues,
+    defaultValues: { email: '', password: '' } as LoginValues,
     onSubmit: async ({ value }) => {
       console.log('Login:', value)
+      
+      // Validate login credentials
+      const validation = AuthStorage.validateLogin(value.email, value.password)
+      
+      if (!validation.success) {
+        setLoginError(validation.error)
+        return
+      }
+      
+      // Clear any previous error and proceed with login
+      setLoginError(undefined)
       setSubmitted(true)
       setTimeout(() => navigate({ to: '/users' }), 1200)
     },
@@ -116,54 +127,12 @@ function LoginPage() {
             }}
           </form.Field>
 
-          {/* Country */}
-          <form.Field
-            name="country"
-            validators={{ onChange: ({ value }) => validateField('country', value) }}
-          >
-            {(field) => {
-              const err = field.state.meta.errors[0] as string | undefined
-              return (
-                <div style={formStyles.fieldGroup}>
-                  <label style={formStyles.label}>Country</label>
-                  <select
-                    style={{ ...formStyles.input, ...(err ? formStyles.inputError : {}) }}
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                    onBlur={field.handleBlur}
-                  >
-                    <option value="">Select a country</option>
-                    {COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                  {err && <div style={formStyles.errorMsg}>{err}</div>}
-                </div>
-              )
-            }}
-          </form.Field>
-
-          {/* Mobile */}
-          <form.Field
-            name="mobile"
-            validators={{ onChange: ({ value }) => validateField('mobile', value) }}
-          >
-            {(field) => {
-              const err = field.state.meta.errors[0] as string | undefined
-              return (
-                <div style={formStyles.fieldGroup}>
-                  <label style={formStyles.label}>Mobile Number</label>
-                  <input
-                    style={{ ...formStyles.input, ...(err ? formStyles.inputError : {}) }}
-                    type="tel"
-                    placeholder="+1 555 000 0000"
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                    onBlur={field.handleBlur}
-                  />
-                  {err && <div style={formStyles.errorMsg}>{err}</div>}
-                </div>
-              )
-            }}
-          </form.Field>
+          {/* Login Error */}
+          {loginError && (
+            <div style={{ ...formStyles.errorMsg, textAlign: 'center', padding: '0.75rem', background: 'rgba(239, 68, 68, 0.1)', borderRadius: 8, border: '1px solid rgba(239, 68, 68, 0.2)' }}>
+              {loginError}
+            </div>
+          )}
 
           <button type="submit" style={formStyles.btn}>Sign In</button>
         </form>

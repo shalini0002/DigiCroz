@@ -3,14 +3,19 @@ import { useForm } from '@tanstack/react-form'
 import { z } from 'zod'
 import { useState } from 'react'
 import { Eye, EyeOff, UserPlus } from 'lucide-react'
-import { formStyles, COUNTRIES } from '../components/formShared'
+import { formStyles, COUNTRIES, COUNTRY_CODES } from '../components/formShared'
+import { AuthStorage, type User } from '../utils/auth'
 
 const registerSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
   email: z.string().min(1, 'Email is required').email('Invalid email address'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
+  confirmPassword: z.string().min(1, 'Please confirm your password'),
   country: z.string().min(1, 'Please select a country'),
   mobile: z.string().min(7, 'Mobile number too short').max(15, 'Mobile too long').regex(/^\+?[0-9\s\-()]+$/, 'Invalid mobile number'),
+}).refine((data) => data.password === data.confirmPassword, {
+  message: "Passwords don't match",
+  path: ["confirmPassword"],
 })
 
 type RegisterValues = z.infer<typeof registerSchema>
@@ -26,14 +31,26 @@ function validateField(field: keyof RegisterValues, value: string): string | und
 }
 
 function RegisterPage() {
-  const [showPw, setShowPw] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const navigate = useNavigate()
 
   const form = useForm({
-    defaultValues: { name: '', email: '', password: '', country: '', mobile: '' } as RegisterValues,
+    defaultValues: { name: '', email: '', password: '', confirmPassword: '', country: '', mobile: '' } as RegisterValues,
     onSubmit: async ({ value }) => {
       console.log('Register:', value)
+      
+      // Save user to localStorage
+      const user: User = {
+        email: value.email,
+        password: value.password,
+        name: value.name,
+        country: value.country,
+        mobile: value.mobile
+      }
+      AuthStorage.saveUser(user)
+      
       setSubmitted(true)
       setTimeout(() => navigate({ to: '/users' }), 1200)
     },
@@ -125,14 +142,43 @@ function RegisterPage() {
                   <div style={formStyles.pwWrapper}>
                     <input
                       style={{ ...formStyles.input, paddingRight: 44, ...(err ? formStyles.inputError : {}) }}
-                      type={showPw ? 'text' : 'password'}
+                      type={showPassword ? 'text' : 'password'}
                       placeholder="Min 6 characters"
                       value={field.state.value}
                       onChange={(e) => field.handleChange(e.target.value)}
                       onBlur={field.handleBlur}
                     />
-                    <button type="button" style={formStyles.pwToggle} onClick={() => setShowPw(!showPw)}>
-                      {showPw ? <EyeOff size={17} /> : <Eye size={17} />}
+                    <button type="button" style={formStyles.pwToggle} onClick={() => setShowPassword(!showPassword)}>
+                      {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                    </button>
+                  </div>
+                  {err && <div style={formStyles.errorMsg}>{err}</div>}
+                </div>
+              )
+            }}
+          </form.Field>
+
+          {/* Confirm Password */}
+          <form.Field
+            name="confirmPassword"
+            validators={{ onChange: ({ value }) => validateField('confirmPassword', value) }}
+          >
+            {(field) => {
+              const err = field.state.meta.errors[0] as string | undefined
+              return (
+                <div style={formStyles.fieldGroup}>
+                  <label style={formStyles.label}>Confirm Password</label>
+                  <div style={formStyles.pwWrapper}>
+                    <input
+                      style={{ ...formStyles.input, paddingRight: 44, ...(err ? formStyles.inputError : {}) }}
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      placeholder="Confirm your password"
+                      value={field.state.value}
+                      onChange={(e) => field.handleChange(e.target.value)}
+                      onBlur={field.handleBlur}
+                    />
+                    <button type="button" style={formStyles.pwToggle} onClick={() => setShowConfirmPassword(!showConfirmPassword)}>
+                      {showConfirmPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                     </button>
                   </div>
                   {err && <div style={formStyles.errorMsg}>{err}</div>}
@@ -154,7 +200,13 @@ function RegisterPage() {
                   <select
                     style={{ ...formStyles.input, ...(err ? formStyles.inputError : {}) }}
                     value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
+                    onChange={(e) => {
+                      field.handleChange(e.target.value)
+                      // Auto-populate country code in mobile field
+                      if (e.target.value && COUNTRY_CODES[e.target.value]) {
+                        form.setFieldValue('mobile', COUNTRY_CODES[e.target.value])
+                      }
+                    }}
                     onBlur={field.handleBlur}
                   >
                     <option value="">Select a country</option>
